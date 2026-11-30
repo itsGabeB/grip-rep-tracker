@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CV Sports Analytics: Hand Tracker + CSV Export</title>
+
+    <!-- MediaPipe (loaded from CDN) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header>
+    <h1>CV Analytics: Performance Tracker</h1>
+    <div style="font-size: 0.8rem; color: #888;">MediaPipe Hands • CSV Export Enabled</div>
+</header>
+
+<div class="container">
+    <div class="loader" id="loader">Initializing AI Model...</div>
+
+    <video id="input_video" playsinline></video>
+
+    <canvas class="output_canvas" id="output_canvas"></canvas>
+
+    <div class="stats-panel">
+        <div class="stat-row" style="border-bottom: 1px solid #444; padding-bottom: 5px; margin-bottom: 10px;">
+            <span>Tracking Confidence</span>
+            <span class="stat-value" id="conf-val">0.00</span>
+        </div>
+
+        <div class="stat-row">
+            <span>🖐️ Hand State</span>
+            <span class="stat-value" id="hand-state">OPEN</span>
+        </div>
+        <div class="stat-row">
+            <span>Finger Reps</span>
+            <span class="stat-value highlight" id="finger-reps">0</span>
+        </div>
+
+        <div style="height: 10px;"></div>
+
+        <div class="stat-row">
+            <span style="color: var(--secondary)">⚙️ Gripper State</span>
+            <span class="stat-value" id="gripper-state">RELEASED</span>
+        </div>
+        <div class="stat-row">
+            <span>Gripper Reps</span>
+            <span class="stat-value highlight-secondary" id="gripper-reps">0</span>
+        </div>
+
+        <div class="stat-row">
+            <span>Gripper Dist</span>
+            <span class="stat-value" id="gripper-dist">0.00</span>
+        </div>
+    </div>
+
+    <div class="slider-group">
+        <div class="slider-container">
+            <span class="slider-label">Finger Close Threshold (0.05 - 0.4)</span>
+            <input type="range" min="0.05" max="0.4" step="0.01" value="0.15" id="finger-thresh">
+        </div>
+        <div class="slider-container">
+            <span class="slider-label">Gripper Squeeze Threshold (0.02 - 0.3)</span>
+            <input type="range" min="0.02" max="0.3" step="0.01" value="0.12" id="gripper-thresh">
+        </div>
+    </div>
+
+    <div class="controls-panel">
+        <button id="cam-btn" onclick="startWebcam()">📷 Webcam</button>
+        <label class="upload-btn">
+            📹 Upload Video
+            <input type="file" id="file-upload" accept="video/*">
+        </label>
+        <button class="mode-toggle" onclick="toggleDebug()">Debug Overlay</button>
+        <button class="export-btn" onclick="exportCSV()">⬇️ Export CSV</button>
+    </div>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
