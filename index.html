@@ -41,6 +41,10 @@
             <span>Finger Reps</span>
             <span class="stat-value highlight" id="finger-reps">0</span>
         </div>
+        <div class="stat-row">
+            <span>Finger Dist</span>
+            <span class="stat-value" id="finger-dist">0.00</span>
+        </div>
 
         <div style="height: 10px;"></div>
 
@@ -61,12 +65,20 @@
 
     <div class="slider-group">
         <div class="slider-container">
-            <span class="slider-label">Finger Close Threshold (0.05 - 0.4)</span>
-            <input type="range" min="0.05" max="0.4" step="0.01" value="0.15" id="finger-thresh">
+            <label class="slider-label" for="measure-mode">Measurement Mode</label>
+            <select id="measure-mode" onchange="setMeasurementMode(this.value)">
+                <option value="world">World 3D (palm-normalised)</option>
+                <option value="image">Image 2D (original)</option>
+            </select>
+        </div>
+        <!-- Slider ranges/values are set by setMeasurementMode() in app.js -->
+        <div class="slider-container">
+            <span class="slider-label" id="finger-thresh-label">Finger Close Threshold</span>
+            <input type="range" id="finger-thresh">
         </div>
         <div class="slider-container">
-            <span class="slider-label">Gripper Squeeze Threshold (0.02 - 0.3)</span>
-            <input type="range" min="0.02" max="0.3" step="0.01" value="0.12" id="gripper-thresh">
+            <span class="slider-label" id="gripper-thresh-label">Gripper Squeeze Threshold</span>
+            <input type="range" id="gripper-thresh">
         </div>
     </div>
 
