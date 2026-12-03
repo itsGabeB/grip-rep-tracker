@@ -21,7 +21,8 @@ const els = {
     gripperThresh: document.getElementById('gripper-thresh'),
     fingerThreshLabel: document.getElementById('finger-thresh-label'),
     gripperThreshLabel: document.getElementById('gripper-thresh-label'),
-    modeSelect: document.getElementById('measure-mode')
+    modeSelect: document.getElementById('measure-mode'),
+    tapeStatus: document.getElementById('tape-status')
 };
 
 /**
@@ -101,6 +102,7 @@ function onResults(results) {
     canvasCtx.save();
     canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
     canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+    markerTracker.captureFrame(results.image, canvasElement.width, canvasElement.height);
 
     if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
         // Image landmarks: normalised [0,1] screen coords, used for drawing.
@@ -122,13 +124,27 @@ function onResults(results) {
         // Run Logic
         const metrics = computeMetrics(landmarks, worldLandmarks);
         countFingerReps(metrics.finger);
-        countGripperReps(metrics.gripper);
+
+        // Gripper reps only count while the taped gripper is in the hand.
+        // Before the tape is calibrated we can't tell, so counting stays on.
+        const gripper = markerTracker.track(landmarks, canvasElement.width, canvasElement.height);
+        if (!markerTracker.isCalibrated() || gripper) {
+            countGripperReps(metrics.gripper);
+        } else {
+            pauseGripperCounting();
+        }
 
         // Draw Visuals (always in image space so it lines up with the video)
-        drawGripperOverlay(gripperHandles(landmarks), metrics.gripper);
+        if (showDebug) drawGripperOverlay(gripperHandles(landmarks), metrics.gripper);
+
+        // The V only appears while the taped gripper is in the hand.
+        if (gripper) drawGripperV(gripper);
+        updateTapeStatus(gripper, markerTracker.debugBlobs().length);
     } else {
         analytics.confidence = 0;
         els.conf.innerText = "0.00";
+        if (markerTracker.isCalibrated()) pauseGripperCounting();
+        updateTapeStatus(null, 0);
     }
     canvasCtx.restore();
 }
@@ -175,9 +191,12 @@ function fingerSpread(landmarks, dist) {
 
 function gripperHandles(landmarks) {
     // Back Handle: Wrist (0). Front Handle: Avg of PIPs (6, 10, 14, 18)
+    // Hinge (apex of the inverted V): the thumb-index web, avg of thumb MCP (2) and index MCP (5).
+    // The hinge is only used for drawing; the rep metric still uses back <-> front.
     return {
         back: landmarks[0],
-        front: averagePoint(landmarks, [6, 10, 14, 18])
+        front: averagePoint(landmarks, [6, 10, 14, 18]),
+        hinge: averagePoint(landmarks, [2, 5])
     };
 }
 
@@ -302,22 +321,62 @@ function drawGripperOverlay(handles, value) {
     const w = canvasElement.width;
     const h = canvasElement.height;
 
+    // Landmark-based estimate (wrist -> finger joints). Only a debug aid now:
+    // the real gripper is drawn by drawGripperV() from the tape markers.
     canvasCtx.beginPath();
     canvasCtx.moveTo(handles.back.x * w, handles.back.y * h);
     canvasCtx.lineTo(handles.front.x * w, handles.front.y * h);
-    canvasCtx.strokeStyle = "rgba(0, 184, 255, 0.8)";
-    canvasCtx.lineWidth = 4;
+    canvasCtx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    canvasCtx.lineWidth = 2;
+    canvasCtx.setLineDash([6, 6]);
+    canvasCtx.stroke();
+    canvasCtx.setLineDash([]);
+
+    canvasCtx.fillStyle = "white";
+    canvasCtx.font = "14px Arial";
+    canvasCtx.fillText(`Landmark dist: ${value.toFixed(2)}`,
+        (handles.back.x + handles.front.x) / 2 * w + 10, (handles.back.y + handles.front.y) / 2 * h);
+}
+
+/**
+ * Inverted V drawn on the gripper itself. `g` comes from markerTracker.track():
+ * the apex is the hinge at the thumb-index web, and each arm ends on a tape
+ * marker stuck on one of the handles. The V closes as the handles come together.
+ */
+function drawGripperV(g) {
+    const w = canvasElement.width;
+    const h = canvasElement.height;
+    const apex = { x: g.apex.x * w, y: g.apex.y * h };
+    const back = { x: g.back.x * w, y: g.back.y * h };
+    const front = { x: g.front.x * w, y: g.front.y * h };
+
+    // Red while squeezed so the state is visible on the video.
+    canvasCtx.lineCap = "round";
+    canvasCtx.lineJoin = "round";
+    canvasCtx.beginPath();
+    canvasCtx.moveTo(back.x, back.y);
+    canvasCtx.lineTo(apex.x, apex.y);
+    canvasCtx.lineTo(front.x, front.y);
+    canvasCtx.strokeStyle = analytics.gripper.isSqueezed ? "rgba(255, 70, 70, 0.95)" : "rgba(0, 184, 255, 0.9)";
+    canvasCtx.lineWidth = 6;
     canvasCtx.stroke();
 
-    drawPoint(handles.back, "orange", 6);
-    drawPoint(handles.front, "cyan", 6);
+    drawPoint(g.back, "orange", 7);
+    drawPoint(g.front, "cyan", 7);
+    drawPoint(g.apex, "white", 6);
 
     if (showDebug) {
-        const midX = (handles.back.x + handles.front.x) / 2;
-        const midY = (handles.back.y + handles.front.y) / 2;
         canvasCtx.fillStyle = "white";
         canvasCtx.font = "16px Arial";
-        canvasCtx.fillText(`Dist: ${value.toFixed(2)}`, midX * w + 10, midY * h);
+        canvasCtx.fillText(`Gap: ${g.gap.toFixed(2)}  Angle: ${g.angle.toFixed(0)}°`, apex.x + 12, apex.y - 12);
+        // Outline every tape blob found near the hand
+        markerTracker.debugBlobs().forEach(b => {
+            canvasCtx.beginPath();
+            canvasCtx.arc(b.x * w, b.y * h, 14, 0, 2 * Math.PI);
+            canvasCtx.strokeStyle = "yellow";
+            canvasCtx.lineWidth = 2;
+            canvasCtx.stroke();
+        });
     }
 }
 
@@ -356,6 +415,61 @@ function resetCounters() {
 }
 
 function toggleDebug() { showDebug = !showDebug; }
+
+/**
+ * Called while the gripper isn't in view. Drops any half-finished squeeze
+ * without counting it, so putting the gripper down mid-squeeze can't produce
+ * a phantom rep when it comes back into view.
+ */
+function pauseGripperCounting() {
+    analytics.gripper.isSqueezed = false;
+    els.gripperState.innerText = "NO GRIPPER";
+    els.gripperState.style.color = "#888";
+}
+
+/**
+ * ==========================================
+ * GRIPPER TAPE CALIBRATION
+ * ==========================================
+ * Click "Calibrate Tape", then click one of the tape strips on the video.
+ */
+let calibratingTape = false;
+
+function startTapeCalibration() {
+    calibratingTape = true;
+    canvasElement.style.cursor = "crosshair";
+    els.tapeStatus.innerText = "Click a tape strip…";
+    els.tapeStatus.style.color = "var(--secondary)";
+}
+
+canvasElement.addEventListener('click', (e) => {
+    if (!calibratingTape) return;
+    calibratingTape = false;
+    canvasElement.style.cursor = "";
+    const rect = canvasElement.getBoundingClientRect();
+    const ok = markerTracker.calibrate((e.clientX - rect.left) / rect.width,
+                                       (e.clientY - rect.top) / rect.height);
+    if (!ok) {
+        els.tapeStatus.innerText = "Too dull/dark - use brighter tape";
+        els.tapeStatus.style.color = "#ff6b6b";
+    }
+});
+
+function updateTapeStatus(gripper, found) {
+    if (calibratingTape) return;
+    const need = markerTracker.requiredMarkers;
+    if (!markerTracker.isCalibrated()) {
+        els.tapeStatus.innerText = "NOT CALIBRATED";
+        els.tapeStatus.style.color = "#888";
+    } else if (gripper) {
+        els.tapeStatus.innerText = `TRACKING ${need}/${need}`;
+        els.tapeStatus.style.color = "var(--primary)";
+    } else {
+        // How many strips are visible right now, so it's clear which one is hidden.
+        els.tapeStatus.innerText = `SEARCHING ${Math.min(found, need)}/${need}`;
+        els.tapeStatus.style.color = "#888";
+    }
+}
 
 /**
  * ==========================================
