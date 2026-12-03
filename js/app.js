@@ -17,6 +17,8 @@ const els = {
     gripperState: document.getElementById('gripper-state'),
     gripperReps: document.getElementById('gripper-reps'),
     gripperDist: document.getElementById('gripper-dist'),
+    gripperDistLabel: document.getElementById('gripper-dist-label'),
+    gripperSourceSelect: document.getElementById('gripper-source'),
     fingerThresh: document.getElementById('finger-thresh'),
     gripperThresh: document.getElementById('gripper-thresh'),
     fingerThreshLabel: document.getElementById('finger-thresh-label'),
@@ -55,6 +57,28 @@ const MODES = {
     }
 };
 let measurementMode = 'world';
+
+/**
+ * Gripper source: which number drives the gripper rep counter.
+ *
+ * "landmarks" (default): wrist -> finger-joint distance from the hand skeleton,
+ *   in whichever measurement mode is selected above.
+ *
+ * "angle": the opening angle of the inverted V, in degrees, measured between
+ *   the two handle tape strips as seen from the hinge strip. It comes from the
+ *   tape on the real gripper, so closing a fist without the gripper can't move
+ *   it. The angle doesn't depend on distance from the camera, but it does
+ *   shift a little if the gripper is tilted toward or away from the camera.
+ *   The default threshold is an estimate; set it between the open and
+ *   squeezed values shown in the live readout.
+ */
+const ANGLE_CONFIG = { min: 5, max: 90, step: 1, value: 30, buffer: 4 };
+let gripperSource = 'landmarks';
+
+/** Slider range/default/hysteresis for the active gripper source. */
+function gripperConfig() {
+    return gripperSource === 'angle' ? ANGLE_CONFIG : MODES[measurementMode].gripper;
+}
 
 // State Variables
 let isWebcam = false;
@@ -125,11 +149,12 @@ function onResults(results) {
         const metrics = computeMetrics(landmarks, worldLandmarks);
         countFingerReps(metrics.finger);
 
-        // Gripper reps only count while the taped gripper is in the hand.
-        // Before the tape is calibrated we can't tell, so counting stays on.
+        // Gripper reps only count while all three tape strips are tracked on the
+        // gripper in the hand. Without calibration the tracker returns null, so
+        // nothing counts until the tape has been calibrated.
         const gripper = markerTracker.track(landmarks, canvasElement.width, canvasElement.height);
-        if (!markerTracker.isCalibrated() || gripper) {
-            countGripperReps(metrics.gripper);
+        if (gripper) {
+            countGripperReps(gripperSource === 'angle' ? gripper.angle : metrics.gripper);
         } else {
             pauseGripperCounting();
         }
@@ -143,7 +168,7 @@ function onResults(results) {
     } else {
         analytics.confidence = 0;
         els.conf.innerText = "0.00";
-        if (markerTracker.isCalibrated()) pauseGripperCounting();
+        pauseGripperCounting();
         updateTapeStatus(null, 0);
     }
     canvasCtx.restore();
@@ -254,9 +279,9 @@ function countFingerReps(value) {
 
 function countGripperReps(value) {
     const threshold = parseFloat(els.gripperThresh.value);
-    const buffer = MODES[measurementMode].gripper.buffer;
+    const buffer = gripperConfig().buffer;
 
-    els.gripperDist.innerText = value.toFixed(3);
+    els.gripperDist.innerText = gripperSource === 'angle' ? value.toFixed(0) + "°" : value.toFixed(3);
 
     if (value < threshold) {
         if (!analytics.gripper.isSqueezed) {
@@ -423,7 +448,7 @@ function toggleDebug() { showDebug = !showDebug; }
  */
 function pauseGripperCounting() {
     analytics.gripper.isSqueezed = false;
-    els.gripperState.innerText = "NO GRIPPER";
+    els.gripperState.innerText = markerTracker.isCalibrated() ? "NO GRIPPER" : "CALIBRATE TAPE";
     els.gripperState.style.color = "#888";
 }
 
@@ -487,8 +512,11 @@ function updateSliderLabels() {
     const m = MODES[measurementMode];
     els.fingerThreshLabel.innerText =
         `Finger Close Threshold: ${parseFloat(els.fingerThresh.value).toFixed(2)} (${m.finger.min}–${m.finger.max})`;
+    const g = gripperConfig();
+    const isAngle = gripperSource === 'angle';
     els.gripperThreshLabel.innerText =
-        `Gripper Squeeze Threshold: ${parseFloat(els.gripperThresh.value).toFixed(2)} (${m.gripper.min}–${m.gripper.max})`;
+        `Gripper Squeeze Threshold: ${parseFloat(els.gripperThresh.value).toFixed(isAngle ? 0 : 2)}${isAngle ? "°" : ""} (${g.min}–${g.max})`;
+    els.gripperDistLabel.innerText = isAngle ? "V Angle" : "Gripper Dist";
 }
 
 function setMeasurementMode(mode) {
@@ -497,7 +525,17 @@ function setMeasurementMode(mode) {
     // Thresholds mean different things in each mode, so swap ranges/defaults
     // and start the count over.
     applySliderConfig(els.fingerThresh, MODES[mode].finger);
-    applySliderConfig(els.gripperThresh, MODES[mode].gripper);
+    applySliderConfig(els.gripperThresh, gripperConfig());
+    updateSliderLabels();
+    resetCounters();
+}
+
+function setGripperSource(source) {
+    gripperSource = source;
+    els.gripperSourceSelect.value = source;
+    // Degrees and palm-length ratios aren't comparable, so swap the slider and restart the count.
+    applySliderConfig(els.gripperThresh, gripperConfig());
+    els.gripperDist.innerText = "0.00";
     updateSliderLabels();
     resetCounters();
 }

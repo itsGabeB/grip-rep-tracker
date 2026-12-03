@@ -58,7 +58,7 @@
         </div>
 
         <div class="stat-row">
-            <span>Gripper Dist</span>
+            <span id="gripper-dist-label">Gripper Dist</span>
             <span class="stat-value" id="gripper-dist">0.00</span>
         </div>
         <div class="stat-row">
@@ -73,6 +73,13 @@
             <select id="measure-mode" onchange="setMeasurementMode(this.value)">
                 <option value="world">World 3D (palm-normalised)</option>
                 <option value="image">Image 2D (original)</option>
+            </select>
+        </div>
+        <div class="slider-container">
+            <label class="slider-label" for="gripper-source">Gripper Source</label>
+            <select id="gripper-source" onchange="setGripperSource(this.value)">
+                <option value="landmarks">Hand landmarks</option>
+                <option value="angle">V angle (tape)</option>
             </select>
         </div>
         <!-- Slider ranges/values are set by setMeasurementMode() in app.js -->
