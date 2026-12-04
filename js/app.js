@@ -245,7 +245,8 @@ function logRep(type, count, threshold) {
         count: count,
         confidence: analytics.confidence.toFixed(4),
         threshold: threshold,
-        mode: measurementMode
+        mode: measurementMode,
+        gripperSource: type === "Gripper" ? gripperSource : ""
     });
 
     console.log(`Logged ${type} Rep #${count}`);
@@ -316,11 +317,11 @@ function exportCSV() {
 
     // CSV Header
     let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "Timestamp,Rep Type,Rep Count,Confidence,Threshold Used,Measurement Mode\r\n";
+    csvContent += "Timestamp,Rep Type,Rep Count,Confidence,Threshold Used,Measurement Mode,Gripper Source\r\n";
 
     // CSV Rows
     repLogs.forEach(function(row) {
-        let rowStr = `${row.timestamp},${row.type},${row.count},${row.confidence},${row.threshold},${row.mode}`;
+        let rowStr = `${row.timestamp},${row.type},${row.count},${row.confidence},${row.threshold},${row.mode},${row.gripperSource}`;
         csvContent += rowStr + "\r\n";
     });
 
