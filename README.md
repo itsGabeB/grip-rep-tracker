@@ -51,7 +51,8 @@ python3 -m http.server 8000
 | Rep Count | Running count for that rep type |
 | Confidence | MediaPipe handedness score at the moment of the rep |
 | Threshold Used | Slider value when the rep was counted |
-| Measurement Value | Measured value when the rep was completed |
+| Measurement Value | Measured value when the rep completed on release |
+| Minimum Phase Value | Lowest measurement during the closed/squeezed phase |
 | Measurement Source | `landmarks` or `angle` for gripper reps; `landmarks` for finger reps |
 | Measurement Unit | `palm_ratio`, `normalized_image`, or `degrees` |
 | Measurement Mode | `world` or `image` |
@@ -83,6 +84,23 @@ python3 -m http.server 8000
 - `index.html` and `css/styles.css` define the interface and its styling.
 
 The project uses MediaPipe for hand detection; the rep-counting logic and tape-marker tracking are implemented in the project code.
+
+## Validation
+
+Run the automated rep-logging regression checks with Node.js (no additional packages required):
+
+```bash
+node --test
+```
+
+Use a self-recorded clip with a manually counted number of reps. Start with a controlled clip, then repeat with one challenging condition at a time (for example, faster reps, a rotated hand, or dimmer lighting). Keep the thresholds and measurement settings noted for each run.
+
+Compare detected counts with the manual count. Calculate **count error** as `|detected count - ground-truth count|`, and inspect the CSV timestamps to identify missed or extra reps even when the totals match. Report only results from runs you actually performed.
+
+| Trial | Condition | Rep type | Ground truth | Detected | Count error | Notes |
+|---|---|---|---:|---:|---:|---|
+| 1 | Controlled | Finger |  |  |  |  |
+| 1 | Controlled | Gripper |  |  |  |  |
 
 ## Working together
 
