@@ -236,8 +236,17 @@ function gripperSpan(landmarks, dist) {
  * ==========================================
  */
 
-function logRep(type, count, threshold) {
+function logRep(type, count, threshold, measurementValue) {
     const timestamp = isVideoFile ? `Video Time: ${videoElement.currentTime.toFixed(2)}s` : new Date().toISOString();
+    const source = type === "Gripper" ? gripperSource : "landmarks";
+    let unit;
+    if (type === "Gripper" && gripperSource === "angle") {
+        unit = "degrees";
+    } else if (measurementMode === "world") {
+        unit = "palm_ratio";
+    } else {
+        unit = "normalized_image";
+    }
 
     repLogs.push({
         timestamp: timestamp,
@@ -245,8 +254,10 @@ function logRep(type, count, threshold) {
         count: count,
         confidence: analytics.confidence.toFixed(4),
         threshold: threshold,
+        measurement: measurementValue.toFixed(4),
+        source: source,
+        unit: unit,
         mode: measurementMode,
-        gripperSource: type === "Gripper" ? gripperSource : ""
     });
 
     console.log(`Logged ${type} Rep #${count}`);
@@ -273,7 +284,7 @@ function countFingerReps(value) {
             els.handState.style.color = "white";
 
             // LOG DATA
-            logRep("Finger", analytics.finger.count, threshold);
+            logRep("Finger", analytics.finger.count, threshold, value);
         }
     }
 }
@@ -299,7 +310,7 @@ function countGripperReps(value) {
             els.gripperState.style.color = "#888";
 
             // LOG DATA
-            logRep("Gripper", analytics.gripper.count, threshold);
+            logRep("Gripper", analytics.gripper.count, threshold, value);
         }
     }
 }
@@ -317,11 +328,11 @@ function exportCSV() {
 
     // CSV Header
     let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "Timestamp,Rep Type,Rep Count,Confidence,Threshold Used,Measurement Mode,Gripper Source\r\n";
+    csvContent += "Timestamp,Rep Type,Rep Count,Confidence,Threshold Used,Measurement Value,Measurement Source,Measurement Unit,Measurement Mode\r\n";
 
     // CSV Rows
     repLogs.forEach(function(row) {
-        let rowStr = `${row.timestamp},${row.type},${row.count},${row.confidence},${row.threshold},${row.mode},${row.gripperSource}`;
+        let rowStr = `${row.timestamp},${row.type},${row.count},${row.confidence},${row.threshold},${row.measurement},${row.source},${row.unit},${row.mode}`;
         csvContent += rowStr + "\r\n";
     });
 

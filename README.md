@@ -51,8 +51,10 @@ python3 -m http.server 8000
 | Rep Count | Running count for that rep type |
 | Confidence | MediaPipe handedness score at the moment of the rep |
 | Threshold Used | Slider value when the rep was counted |
+| Measurement Value | Measured value when the rep was completed |
+| Measurement Source | `landmarks` or `angle` for gripper reps; `landmarks` for finger reps |
+| Measurement Unit | `palm_ratio`, `normalized_image`, or `degrees` |
 | Measurement Mode | `world` or `image` |
-| Gripper Source | `landmarks` or `angle` for gripper reps; blank for finger reps |
 
 ## Project structure
 
@@ -67,6 +69,20 @@ python3 -m http.server 8000
 ```
 
 `js/app.js` is organised into sections (Configuration & State, MediaPipe Setup, Main Processing Loop, Measurement, Repetition Logic, CSV Export, Rendering, Measurement Mode & Sliders, Input Handling), so partners can split work by section.
+
+## Resources and attribution
+
+### External libraries
+
+- [MediaPipe Hands](https://developers.google.com/mediapipe/solutions/vision/hand_landmarker) provides hand landmark detection. The app loads its Hands, camera, and drawing utilities from the MediaPipe packages on [jsDelivr](https://www.jsdelivr.com/package/npm/@mediapipe/hands).
+
+### Team implementation
+
+- `js/app.js` handles landmark measurements, rep counting and hysteresis, webcam/video input, the interface, and CSV analytics/export.
+- `js/marker-tracker.js` contains the project's colored-tape tracker: color calibration and HSV filtering, connected-component blob detection, hand-proximity filtering, marker smoothing, and gripper V-angle measurement.
+- `index.html` and `css/styles.css` define the interface and its styling.
+
+The project uses MediaPipe for hand detection; the rep-counting logic and tape-marker tracking are implemented in the project code.
 
 ## Working together
 
