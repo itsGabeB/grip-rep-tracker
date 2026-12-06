@@ -27,10 +27,11 @@ python3 -m http.server 8000
 
 1. Click **📷 Webcam** or **📹 Upload Video**.
 2. Hold your hand in view. The skeleton overlay shows what's being tracked.
-3. To count gripper reps, attach three small strips of the same bright-colored tape to the gripper: one near the hinge and one on each handle. Click **🎯 Calibrate Tape**, then click one of the strips in the video. The app samples its color and looks for all three strips near the tracked hand. The calibration is saved in this browser. The orange → cyan V overlay shows the tracked handles.
+3. To count gripper reps, attach three small strips of the same bright-colored tape to the gripper: one near the hinge and one on each handle. Click **🎯 Calibrate Tape**, then click one of the strips in the video. The app samples its color and looks for all three strips near the tracked hand. The calibration is saved in this browser. Use a bright colour that doesn't resemble skin, such as neon green; orange is too close to skin tones and causes false detections. Place the two handle strips the same distance from the hinge, because the tracker identifies the hinge strip as the one equally far from both handle strips (it also remembers where the hinge was last frame, and uses the thumb-index web only as a tie-breaker). While all three strips are visible, an inverted V is drawn on the gripper, with its apex on the hinge strip and one arm to each handle strip. An arc and the live angle in degrees are shown at the hinge. The V is blue when released and red when squeezed.
 4. Choose a **Gripper Source**:
-   - **Hand landmarks** *(default)* – uses the wrist-to-finger-joints distance. A calibrated, visible gripper is still required for gripper reps to count.
-   - **V angle (tape)** – uses the opening angle between the two gripper handles. This also requires the tape markers to be visible.
+   - **V angle (tape)** *(default)* – uses the opening angle of the V, in degrees, measured at the hinge strip between the two handle strips. It comes from the tape on the real gripper, so closing a fist without the gripper cannot change it.
+   - **Hand landmarks** – uses the wrist-to-finger-joints distance. Holding a gripper keeps the fingers curled, so this value can stay below the threshold the whole time; V angle is usually more reliable.
+   Either way, gripper reps only count while all three tape strips are tracked, including before the tape is calibrated.
    Gripper reps pause while the gripper is not detected.
 5. Pick a **Measurement Mode**:
    - **World 3D (palm-normalised)** *(default)* – measures on MediaPipe's 3D world landmarks and divides by palm length (wrist → middle-finger knuckle). The values are ratios, so they stay the same when you move closer to or farther from the camera, rotate your hand, use a different video shape, or have bigger/smaller hands.
@@ -38,8 +39,8 @@ python3 -m http.server 8000
    Switching modes resets the counters, because the thresholds mean different things in each mode.
 6. Adjust the sliders if reps aren't being counted:
    - **Finger Close Threshold** – how small the average fingertip-to-palm distance must get to count as "closed"
-   - **Gripper Squeeze Threshold** – how small the landmark distance must get, or how small the V angle must get, to count as "squeezed." The live readouts show the current values; set each threshold between the open and closed values.
-7. Turn on **Debug Overlay** to show gripper measurements and detected tape markers.
+   - **Gripper Squeeze Threshold** – how small the V angle (default **10°**, range 5–90°) or the landmark distance must get to count as "squeezed." A rep counts when the value rises back above the threshold plus a small buffer (4° for the angle), so the open angle must be at least that much above the threshold. If the state is stuck on SQUEEZED, the threshold is above your open reading, so lower it. The live readouts show the current values; set each threshold between the open and closed values.
+7. Turn on **Debug Overlay** to show the handle gap, the landmark-based estimate and yellow rings around every tape blob the tracker found near the hand.
 8. Click **🔄 Reset Reps** to clear the counters and rep log, or **⬇️ Export CSV** to download the log.
 
 ### CSV columns
@@ -80,7 +81,7 @@ python3 -m http.server 8000
 ### Team implementation
 
 - `js/app.js` handles landmark measurements, rep counting and hysteresis, webcam/video input, the interface, and CSV analytics/export.
-- `js/marker-tracker.js` contains the project's colored-tape tracker: color calibration and HSV filtering, connected-component blob detection, hand-proximity filtering, marker smoothing, and gripper V-angle measurement.
+- `js/marker-tracker.js` contains the project's colored-tape tracker: color calibration and HSV filtering, connected-component blob detection, hand-proximity filtering, hinge selection by shape/memory/hand-position cost, marker smoothing, and gripper V-angle measurement.
 - `index.html` and `css/styles.css` define the interface and its styling.
 
 The project uses MediaPipe for hand detection; the rep-counting logic and tape-marker tracking are implemented in the project code.
@@ -109,7 +110,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch / pull-request workflow.
 ## Known issues / ideas for next steps
 
 - The World 3D default thresholds are estimates from typical hand proportions and still need tuning on real clips.
-- Gripper tracking depends on bright tape, lighting, and the markers remaining visible. Occlusion or similar colors in the background can affect detection.
+- Gripper tracking depends on bright tape, lighting, and the markers remaining visible. Occlusion or similar colors in the background can affect detection; skin-like colours such as orange are a poor choice.
+- Hinge selection relies on the handle strips being the same distance from the hinge. When the V opens near 60° the shape cue can't separate the three strips, so the choice falls back on last-frame memory and the thumb-index web.
+- The V angle is measured in the 2D image, so tilting the gripper toward or away from the camera shifts it slightly. The 10° default threshold is an estimate; tune it from the live angle readout.
 - The landmark-based gripper measurement changes less in 3D than the finger measurement does, because bending at the knuckles mostly moves those joints sideways rather than closer to the wrist. Joint bend angles might be a stronger signal.
 - Only one hand is tracked (`maxNumHands: 1`).
 - Uploaded video is processed at playback speed, so fast reps can be missed on slower machines.
