@@ -24,7 +24,11 @@ const els = {
     fingerThreshLabel: document.getElementById('finger-thresh-label'),
     gripperThreshLabel: document.getElementById('gripper-thresh-label'),
     modeSelect: document.getElementById('measure-mode'),
-    tapeStatus: document.getElementById('tape-status')
+    tapeStatus: document.getElementById('tape-status'),
+    modeReps: document.getElementById('mode-reps'),
+    modeStrength: document.getElementById('mode-strength'),
+    tabReps: document.getElementById('tab-reps'),
+    tabStrength: document.getElementById('tab-strength')
 };
 
 /**
@@ -510,6 +514,23 @@ function resetCounters() {
 function toggleDebug() { showDebug = !showDebug; }
 
 /**
+ * App modes.
+ *   "reps"     – Rep Counting: finger reps and gripper reps (everything above).
+ *   "strength" – Grip Strength: planned next feature. Its sidebar panel
+ *                (#mode-strength in index.html) is a placeholder, and its tab
+ *                is disabled until the feature exists.
+ */
+let appMode = 'reps';
+
+function setAppMode(mode) {
+    appMode = mode;
+    els.modeReps.style.display = mode === 'reps' ? "" : "none";
+    els.modeStrength.style.display = mode === 'strength' ? "" : "none";
+    els.tabReps.className = mode === 'reps' ? "tab active" : "tab";
+    els.tabStrength.className = mode === 'strength' ? "tab active" : "tab";
+}
+
+/**
  * Called while the gripper isn't in view. Drops any half-finished squeeze
  * without counting it, so putting the gripper down mid-squeeze can't produce
  * a phantom rep when it comes back into view.
@@ -577,14 +598,12 @@ function applySliderConfig(slider, cfg) {
     slider.value = cfg.value;
 }
 
+// The slider names live in index.html; these elements only show the current value.
 function updateSliderLabels() {
-    const m = MODES[measurementMode];
-    els.fingerThreshLabel.innerText =
-        `Finger Close Threshold: ${parseFloat(els.fingerThresh.value).toFixed(2)} (${m.finger.min}–${m.finger.max})`;
-    const g = gripperConfig();
+    els.fingerThreshLabel.innerText = parseFloat(els.fingerThresh.value).toFixed(2);
     const isAngle = gripperSource === 'angle';
     els.gripperThreshLabel.innerText =
-        `Gripper Squeeze Threshold: ${parseFloat(els.gripperThresh.value).toFixed(isAngle ? 0 : 2)}${isAngle ? "°" : ""} (${g.min}–${g.max})`;
+        parseFloat(els.gripperThresh.value).toFixed(isAngle ? 0 : 2) + (isAngle ? "°" : "");
     els.gripperDistLabel.innerText = isAngle ? "V Angle" : "Gripper Dist";
 }
 
@@ -604,7 +623,7 @@ function setGripperSource(source) {
     els.gripperSourceSelect.value = source;
     // Degrees and palm-length ratios aren't comparable, so swap the slider and restart the count.
     applySliderConfig(els.gripperThresh, gripperConfig());
-    els.gripperDist.innerText = "0.00";
+    els.gripperDist.innerText = "—";
     updateSliderLabels();
     resetCounters();
 }

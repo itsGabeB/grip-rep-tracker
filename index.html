@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CV Sports Analytics: Hand Tracker + CSV Export</title>
+    <title>Grip Rep Tracker</title>
 
     <!-- MediaPipe (loaded from CDN) -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
@@ -15,95 +15,145 @@
 </head>
 <body>
 
-<header>
-    <h1>CV Analytics: Performance Tracker</h1>
-    <div style="font-size: 0.8rem; color: #888;">MediaPipe Hands • CSV Export Enabled</div>
+<header class="topbar">
+    <div class="brand">
+        <h1>Grip Rep Tracker</h1>
+        <span class="brand-sub">MediaPipe Hands · colour-tape gripper tracking</span>
+    </div>
+    <div class="chip" title="MediaPipe's confidence that the tracked hand is a hand">
+        Hand confidence <span class="chip-value" id="conf-val">0.00</span>
+    </div>
 </header>
 
-<div class="container">
-    <div class="loader" id="loader">Initializing AI Model...</div>
+<div class="app">
 
-    <video id="input_video" playsinline></video>
+    <!-- Video: nothing is drawn over it except the tracking overlay -->
+    <main class="stage">
+        <div class="loader" id="loader">Initializing AI Model...</div>
+        <video id="input_video" playsinline></video>
+        <canvas class="output_canvas" id="output_canvas"></canvas>
+    </main>
 
-    <canvas class="output_canvas" id="output_canvas"></canvas>
+    <aside class="sidebar">
 
-    <div class="stats-panel">
-        <div class="stat-row" style="border-bottom: 1px solid #444; padding-bottom: 5px; margin-bottom: 10px;">
-            <span>Tracking Confidence</span>
-            <span class="stat-value" id="conf-val">0.00</span>
+        <!-- Mode switch. Grip Strength is the next feature; its panel (#mode-strength) is a placeholder. -->
+        <nav class="mode-tabs">
+            <button class="tab active" id="tab-reps" onclick="setAppMode('reps')">Rep Counting</button>
+            <button class="tab" id="tab-strength" onclick="setAppMode('strength')" disabled
+                    title="Coming soon">Grip Strength <span class="soon">soon</span></button>
+        </nav>
+
+        <div class="sidebar-scroll">
+
+            <section class="card">
+                <h2>Input</h2>
+                <div class="btn-row">
+                    <button class="btn btn-primary" id="cam-btn" onclick="startWebcam()">Webcam</button>
+                    <label class="btn">
+                        Upload Video
+                        <input type="file" id="file-upload" accept="video/*">
+                    </label>
+                </div>
+            </section>
+
+            <!-- ===== Mode 1: Rep Counting (finger + gripper) ===== -->
+            <div id="mode-reps">
+
+                <section class="card">
+                    <h2>Live Reps</h2>
+                    <div class="tiles">
+                        <div class="tile tile-finger">
+                            <div class="tile-head">
+                                <span class="tile-title">Finger</span>
+                                <span class="badge" id="hand-state">OPEN</span>
+                            </div>
+                            <div class="tile-count" id="finger-reps">0</div>
+                            <div class="tile-sub">
+                                <span>Distance</span>
+                                <span class="mono" id="finger-dist">0.00</span>
+                            </div>
+                        </div>
+
+                        <div class="tile tile-gripper">
+                            <div class="tile-head">
+                                <span class="tile-title">Gripper</span>
+                                <span class="badge" id="gripper-state">RELEASED</span>
+                            </div>
+                            <div class="tile-count" id="gripper-reps">0</div>
+                            <div class="tile-sub">
+                                <span id="gripper-dist-label">V Angle</span>
+                                <span class="mono" id="gripper-dist">—</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <h2>Gripper Tape</h2>
+                    <div class="status-row">
+                        <span class="muted">Status</span>
+                        <span class="badge badge-wide" id="tape-status">NOT CALIBRATED</span>
+                    </div>
+                    <button class="btn btn-block" onclick="startTapeCalibration()">Calibrate Tape</button>
+                    <p class="hint">Click the button, then click one tape strip on the video.</p>
+                    <div class="field">
+                        <label class="field-label" for="gripper-source">Gripper measured by</label>
+                        <select id="gripper-source" onchange="setGripperSource(this.value)">
+                            <option value="angle">V angle (tape)</option>
+                            <option value="landmarks">Hand landmarks</option>
+                        </select>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <h2>Settings</h2>
+                    <!-- Slider ranges/values are set by setMeasurementMode() in app.js -->
+                    <div class="field">
+                        <div class="field-head">
+                            <label class="field-label" for="finger-thresh">Finger close threshold</label>
+                            <span class="field-value" id="finger-thresh-label">0.00</span>
+                        </div>
+                        <input type="range" id="finger-thresh">
+                    </div>
+                    <div class="field">
+                        <div class="field-head">
+                            <label class="field-label" for="gripper-thresh">Gripper squeeze threshold</label>
+                            <span class="field-value" id="gripper-thresh-label">0.00</span>
+                        </div>
+                        <input type="range" id="gripper-thresh">
+                        <p class="hint">If it's stuck on SQUEEZED, lower this below your open reading.</p>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="measure-mode">Measurement mode</label>
+                        <select id="measure-mode" onchange="setMeasurementMode(this.value)">
+                            <option value="world">World 3D (palm-normalised)</option>
+                            <option value="image">Image 2D (original)</option>
+                        </select>
+                    </div>
+                    <label class="switch-row">
+                        <span class="field-label">Debug overlay</span>
+                        <input type="checkbox" onchange="toggleDebug()">
+                    </label>
+                </section>
+
+            </div>
+
+            <!-- ===== Mode 2: Grip Strength (placeholder for the next feature) ===== -->
+            <div id="mode-strength" style="display: none;">
+                <section class="card">
+                    <h2>Grip Strength</h2>
+                    <p class="hint">Coming soon.</p>
+                </section>
+            </div>
+
         </div>
 
-        <div class="stat-row">
-            <span>🖐️ Hand State</span>
-            <span class="stat-value" id="hand-state">OPEN</span>
-        </div>
-        <div class="stat-row">
-            <span>Finger Reps</span>
-            <span class="stat-value highlight" id="finger-reps">0</span>
-        </div>
-        <div class="stat-row">
-            <span>Finger Dist</span>
-            <span class="stat-value" id="finger-dist">0.00</span>
-        </div>
+        <footer class="sidebar-foot">
+            <button class="btn" onclick="resetCounters()">Reset Reps</button>
+            <button class="btn btn-accent" onclick="exportCSV()">Export CSV</button>
+        </footer>
 
-        <div style="height: 10px;"></div>
-
-        <div class="stat-row">
-            <span style="color: var(--secondary)">⚙️ Gripper State</span>
-            <span class="stat-value" id="gripper-state">RELEASED</span>
-        </div>
-        <div class="stat-row">
-            <span>Gripper Reps</span>
-            <span class="stat-value highlight-secondary" id="gripper-reps">0</span>
-        </div>
-
-        <div class="stat-row">
-            <span id="gripper-dist-label">Gripper Dist</span>
-            <span class="stat-value" id="gripper-dist">0.00</span>
-        </div>
-        <div class="stat-row">
-            <span>Gripper Tape</span>
-            <span class="stat-value" id="tape-status">NOT CALIBRATED</span>
-        </div>
-    </div>
-
-    <div class="slider-group">
-        <div class="slider-container">
-            <label class="slider-label" for="measure-mode">Measurement Mode</label>
-            <select id="measure-mode" onchange="setMeasurementMode(this.value)">
-                <option value="world">World 3D (palm-normalised)</option>
-                <option value="image">Image 2D (original)</option>
-            </select>
-        </div>
-        <div class="slider-container">
-            <label class="slider-label" for="gripper-source">Gripper Source</label>
-            <select id="gripper-source" onchange="setGripperSource(this.value)">
-                <option value="angle">V angle (tape)</option>
-                <option value="landmarks">Hand landmarks</option>
-            </select>
-        </div>
-        <!-- Slider ranges/values are set by setMeasurementMode() in app.js -->
-        <div class="slider-container">
-            <span class="slider-label" id="finger-thresh-label">Finger Close Threshold</span>
-            <input type="range" id="finger-thresh">
-        </div>
-        <div class="slider-container">
-            <span class="slider-label" id="gripper-thresh-label">Gripper Squeeze Threshold</span>
-            <input type="range" id="gripper-thresh">
-        </div>
-    </div>
-
-    <div class="controls-panel">
-        <button id="cam-btn" onclick="startWebcam()">📷 Webcam</button>
-        <label class="upload-btn">
-            📹 Upload Video
-            <input type="file" id="file-upload" accept="video/*">
-        </label>
-        <button class="mode-toggle" onclick="startTapeCalibration()">🎯 Calibrate Tape</button>
-        <button class="mode-toggle" onclick="toggleDebug()">Debug Overlay</button>
-        <button class="mode-toggle" onclick="resetCounters()">🔄 Reset Reps</button>
-        <button class="export-btn" onclick="exportCSV()">⬇️ Export CSV</button>
-    </div>
+    </aside>
 </div>
 
 <script src="js/marker-tracker.js"></script>

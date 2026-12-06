@@ -25,10 +25,15 @@ python3 -m http.server 8000
 
 ## How to use
 
-1. Click **📷 Webcam** or **📹 Upload Video**.
+The video fills the left side of the window and nothing is drawn over it except the tracking overlay. Everything else is in the sidebar on the right, grouped into cards: **Input**, **Live Reps**, **Gripper Tape** and **Settings**, with **Reset Reps** and **Export CSV** pinned at the bottom. The two tabs at the top switch the app between modes:
+
+- **Rep Counting** – finger reps and gripper reps, described below.
+- **Grip Strength** – planned next feature; the tab is disabled and its panel is a placeholder for now.
+
+1. Click **Webcam** or **Upload Video**.
 2. Hold your hand in view. The skeleton overlay shows what's being tracked.
-3. To count gripper reps, attach three small strips of the same bright-colored tape to the gripper: one near the hinge and one on each handle. Click **🎯 Calibrate Tape**, then click one of the strips in the video. The app samples its color and looks for all three strips near the tracked hand. The calibration is saved in this browser. Use a bright colour that doesn't resemble skin, such as neon green; orange is too close to skin tones and causes false detections. Place the two handle strips the same distance from the hinge, because the tracker identifies the hinge strip as the one equally far from both handle strips (it also remembers where the hinge was last frame, and uses the thumb-index web only as a tie-breaker). While all three strips are visible, an inverted V is drawn on the gripper, with its apex on the hinge strip and one arm to each handle strip. An arc and the live angle in degrees are shown at the hinge. The V is blue when released and red when squeezed.
-4. Choose a **Gripper Source**:
+3. To count gripper reps, attach three small strips of the same bright-colored tape to the gripper: one near the hinge and one on each handle. Click **Calibrate Tape**, then click one of the strips in the video. The app samples its color and looks for all three strips near the tracked hand. The calibration is saved in this browser. Use a bright colour that doesn't resemble skin, such as neon green; orange is too close to skin tones and causes false detections. Place the two handle strips the same distance from the hinge, because the tracker identifies the hinge strip as the one equally far from both handle strips (it also remembers where the hinge was last frame, and uses the thumb-index web only as a tie-breaker). While all three strips are visible, an inverted V is drawn on the gripper, with its apex on the hinge strip and one arm to each handle strip. An arc and the live angle in degrees are shown at the hinge. The V is blue when released and red when squeezed.
+4. Choose what the gripper is **measured by**:
    - **V angle (tape)** *(default)* – uses the opening angle of the V, in degrees, measured at the hinge strip between the two handle strips. It comes from the tape on the real gripper, so closing a fist without the gripper cannot change it.
    - **Hand landmarks** – uses the wrist-to-finger-joints distance. Holding a gripper keeps the fingers curled, so this value can stay below the threshold the whole time; V angle is usually more reliable.
    Either way, gripper reps only count while all three tape strips are tracked, including before the tape is calibrated.
@@ -38,10 +43,10 @@ python3 -m http.server 8000
    - **Image 2D (original)** – the first version's method: 2D distances in normalised screen coordinates. Kept so the same clips can be compared under both methods.
    Switching modes resets the counters, because the thresholds mean different things in each mode.
 6. Adjust the sliders if reps aren't being counted:
-   - **Finger Close Threshold** – how small the average fingertip-to-palm distance must get to count as "closed"
-   - **Gripper Squeeze Threshold** – how small the V angle (default **10°**, range 5–90°) or the landmark distance must get to count as "squeezed." A rep counts when the value rises back above the threshold plus a small buffer (4° for the angle), so the open angle must be at least that much above the threshold. If the state is stuck on SQUEEZED, the threshold is above your open reading, so lower it. The live readouts show the current values; set each threshold between the open and closed values.
-7. Turn on **Debug Overlay** to show the handle gap, the landmark-based estimate and yellow rings around every tape blob the tracker found near the hand.
-8. Click **🔄 Reset Reps** to clear the counters and rep log, or **⬇️ Export CSV** to download the log.
+   - **Finger close threshold** – how small the average fingertip-to-palm distance must get to count as "closed"
+   - **Gripper squeeze threshold** – how small the V angle (default **10°**, range 5–90°) or the landmark distance must get to count as "squeezed." A rep counts when the value rises back above the threshold plus a small buffer (4° for the angle), so the open angle must be at least that much above the threshold. If the state is stuck on SQUEEZED, the threshold is above your open reading, so lower it. The live readouts in the Live Reps cards show the current values; set each threshold between the open and closed values.
+7. Turn on the **Debug overlay** switch to show the handle gap, the landmark-based estimate and yellow rings around every tape blob the tracker found near the hand.
+8. Click **Reset Reps** to clear the counters and rep log, or **Export CSV** to download the log.
 
 ### CSV columns
 
