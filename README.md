@@ -28,7 +28,7 @@ python3 -m http.server 8000
 The video fills the left side of the window and nothing is drawn over it except the tracking overlay. Everything else is in the sidebar on the right, grouped into cards: **Input**, **Live Reps**, **Gripper Tape** and **Settings**, with **Reset Reps** and **Export CSV** pinned at the bottom. The two tabs at the top switch the app between modes:
 
 - **Rep Counting** – finger reps and gripper reps, described below.
-- **Grip Strength** – planned next feature; the tab is disabled and its panel is a placeholder for now.
+- **Grip Strength** – a closure test on an adjustable gripper, described in [Grip Strength mode](#grip-strength-mode).
 
 1. Click **Webcam** or **Upload Video**.
 2. Hold your hand in view. The skeleton overlay shows what's being tracked.
@@ -63,6 +63,18 @@ The video fills the left side of the window and nothing is drawn over it except 
 | Measurement Unit | `palm_ratio`, `normalized_image`, or `degrees` |
 | Measurement Mode | `world` or `image` |
 
+## Grip Strength mode
+
+A camera cannot measure force, so this mode measures what it can see: whether the gripper's handles fully **close** at a setting you know. That is how adjustable grippers are rated (a "60 lb" setting is one you can only close with about 60 lb of grip), so the test is a ladder. Your estimated strength is the heaviest setting you can fully close.
+
+1. Calibrate the tape as usual (it is shared with Rep Counting).
+2. **Calibrate Range** with the gripper on its lightest setting: hold it open for 3 s, then squeeze it fully shut for 4 s. This records the V angle for "open" and "closed" and is saved in the browser.
+3. Set the gripper to a known resistance, enter that **setting in lb** and the **hand**, then press **Start Attempt**. After a 3 s countdown you have 6 s to squeeze. The meter shows live closure (0% = open, 100% = fully shut).
+4. An attempt counts as **Closed** if the V reached 90% of the way from open to closed and stayed there for 1 s. Losing sight of the tape breaks the hold. Otherwise it is logged as **Missed** with the peak closure reached.
+5. Step the setting up gradually. The **Results** card shows the heaviest closed setting for each hand and a table of every attempt. **Export CSV** saves the attempts (setting, hand, peak closure, hold time, result, calibrated angles).
+
+Limits: the result is only as accurate as the gripper's own rating (adjustable grippers are often 10–20% off) and has the resolution of its settings. The V angle is measured in 2D, so keep the camera in the same position between calibration and attempts. Rep counting is paused in this mode so heavy attempts don't add to the rep log. Warm up first, and don't jump straight to your heaviest setting.
+
 ## Project structure
 
 ```
@@ -71,8 +83,9 @@ The video fills the left side of the window and nothing is drawn over it except 
 ├── css/
 │   └── styles.css  # All styling
 └── js/
-    ├── app.js      # MediaPipe setup, rep-counting logic, CSV export, input handling
-    └── marker-tracker.js # Colored-tape detection and gripper tracking
+    ├── app.js      # MediaPipe setup, rep-counting logic, CSV export, input handling, mode switching
+    ├── marker-tracker.js # Colored-tape detection and gripper tracking
+    └── grip-strength.js  # Grip Strength closure test (pure logic, unit-tested)
 ```
 
 `js/app.js` is organised into sections (Configuration & State, MediaPipe Setup, Main Processing Loop, Measurement, Repetition Logic, CSV Export, Rendering, Measurement Mode & Sliders, Input Handling), so partners can split work by section.
@@ -87,6 +100,7 @@ The video fills the left side of the window and nothing is drawn over it except 
 
 - `js/app.js` handles landmark measurements, rep counting and hysteresis, webcam/video input, the interface, and CSV analytics/export.
 - `js/marker-tracker.js` contains the project's colored-tape tracker: color calibration and HSV filtering, connected-component blob detection, hand-proximity filtering, hinge selection by shape/memory/hand-position cost, marker smoothing, and gripper V-angle measurement.
+- `js/grip-strength.js` contains the grip-strength closure test: range calibration, the countdown and attempt state machine, hold-time scoring and per-hand strength estimates.
 - `index.html` and `css/styles.css` define the interface and its styling.
 
 The project uses MediaPipe for hand detection; the rep-counting logic and tape-marker tracking are implemented in the project code.

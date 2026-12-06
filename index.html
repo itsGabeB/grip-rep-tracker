@@ -36,11 +36,10 @@
 
     <aside class="sidebar">
 
-        <!-- Mode switch. Grip Strength is the next feature; its panel (#mode-strength) is a placeholder. -->
+        <!-- Mode switch: Rep Counting (finger + gripper reps) or Grip Strength (closure test) -->
         <nav class="mode-tabs">
             <button class="tab active" id="tab-reps" onclick="setAppMode('reps')">Rep Counting</button>
-            <button class="tab" id="tab-strength" onclick="setAppMode('strength')" disabled
-                    title="Coming soon">Grip Strength <span class="soon">soon</span></button>
+            <button class="tab" id="tab-strength" onclick="setAppMode('strength')">Grip Strength</button>
         </nav>
 
         <div class="sidebar-scroll">
@@ -54,6 +53,16 @@
                         <input type="file" id="file-upload" accept="video/*">
                     </label>
                 </div>
+            </section>
+
+            <section class="card">
+                <h2>Gripper Tape</h2>
+                <div class="status-row">
+                    <span class="muted">Status</span>
+                    <span class="badge badge-wide" id="tape-status">NOT CALIBRATED</span>
+                </div>
+                <button class="btn btn-block" onclick="startTapeCalibration()">Calibrate Tape</button>
+                <p class="hint">Click the button, then click one tape strip on the video.</p>
             </section>
 
             <!-- ===== Mode 1: Rep Counting (finger + gripper) ===== -->
@@ -89,23 +98,6 @@
                 </section>
 
                 <section class="card">
-                    <h2>Gripper Tape</h2>
-                    <div class="status-row">
-                        <span class="muted">Status</span>
-                        <span class="badge badge-wide" id="tape-status">NOT CALIBRATED</span>
-                    </div>
-                    <button class="btn btn-block" onclick="startTapeCalibration()">Calibrate Tape</button>
-                    <p class="hint">Click the button, then click one tape strip on the video.</p>
-                    <div class="field">
-                        <label class="field-label" for="gripper-source">Gripper measured by</label>
-                        <select id="gripper-source" onchange="setGripperSource(this.value)">
-                            <option value="angle">V angle (tape)</option>
-                            <option value="landmarks">Hand landmarks</option>
-                        </select>
-                    </div>
-                </section>
-
-                <section class="card">
                     <h2>Settings</h2>
                     <!-- Slider ranges/values are set by setMeasurementMode() in app.js -->
                     <div class="field">
@@ -124,6 +116,13 @@
                         <p class="hint">If it's stuck on SQUEEZED, lower this below your open reading.</p>
                     </div>
                     <div class="field">
+                        <label class="field-label" for="gripper-source">Gripper measured by</label>
+                        <select id="gripper-source" onchange="setGripperSource(this.value)">
+                            <option value="angle">V angle (tape)</option>
+                            <option value="landmarks">Hand landmarks</option>
+                        </select>
+                    </div>
+                    <div class="field">
                         <label class="field-label" for="measure-mode">Measurement mode</label>
                         <select id="measure-mode" onchange="setMeasurementMode(this.value)">
                             <option value="world">World 3D (palm-normalised)</option>
@@ -138,25 +137,85 @@
 
             </div>
 
-            <!-- ===== Mode 2: Grip Strength (placeholder for the next feature) ===== -->
+            <!-- ===== Mode 2: Grip Strength (closure test on an adjustable gripper) ===== -->
             <div id="mode-strength" style="display: none;">
+
                 <section class="card">
-                    <h2>Grip Strength</h2>
-                    <p class="hint">Coming soon.</p>
+                    <h2>1 · Range</h2>
+                    <div class="status-row">
+                        <span class="muted">Calibrated range</span>
+                        <span class="badge badge-wide" id="strength-range">NOT SET</span>
+                    </div>
+                    <button class="btn btn-block" id="strength-cal-btn" onclick="startStrengthCalibration()">Calibrate Range</button>
+                    <p class="hint">Set the gripper to its lightest setting. Hold it open for 3 s, then squeeze it fully shut for 4 s.</p>
                 </section>
+
+                <section class="card">
+                    <h2>2 · Attempt</h2>
+                    <div class="two-col">
+                        <div class="field">
+                            <label class="field-label" for="strength-lb">Gripper setting (lb)</label>
+                            <input type="number" id="strength-lb" value="50" min="10" max="120" step="5">
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="strength-hand">Hand</label>
+                            <select id="strength-hand">
+                                <option value="Right">Right</option>
+                                <option value="Left">Left</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary btn-block attempt-btn" id="strength-start-btn" onclick="startStrengthAttempt()">Start Attempt</button>
+
+                    <div class="strength-status" id="strength-status">Ready</div>
+                    <div class="meter"><div class="meter-fill" id="strength-bar"></div></div>
+                    <div class="tile-sub">
+                        <span>Closure</span>
+                        <span class="mono" id="strength-closure">—</span>
+                    </div>
+                    <p class="hint">After pressing start you get a 3 s countdown, then 6 s to squeeze. It counts as closed if you reach 90% of the way shut and hold it for 1 s.</p>
+                </section>
+
+                <section class="card">
+                    <h2>3 · Results</h2>
+                    <div class="estimate">
+                        <div class="estimate-box">
+                            <span class="muted">Right hand</span>
+                            <span class="estimate-value" id="strength-est-right">—</span>
+                        </div>
+                        <div class="estimate-box">
+                            <span class="muted">Left hand</span>
+                            <span class="estimate-value" id="strength-est-left">—</span>
+                        </div>
+                    </div>
+                    <p class="hint">Estimate = the heaviest setting you fully closed.</p>
+                    <table class="results">
+                        <thead><tr><th>#</th><th>Hand</th><th>Setting</th><th>Peak</th><th>Hold</th><th>Result</th></tr></thead>
+                        <tbody id="strength-table"></tbody>
+                    </table>
+                    <p class="hint">A camera can't measure force. This reports which gripper settings you could close, so it's only as accurate as the gripper's own rating. Warm up first and step up the setting gradually.</p>
+                </section>
+
             </div>
 
         </div>
 
         <footer class="sidebar-foot">
-            <button class="btn" onclick="resetCounters()">Reset Reps</button>
-            <button class="btn btn-accent" onclick="exportCSV()">Export CSV</button>
+            <div class="foot-buttons" id="foot-reps">
+                <button class="btn" onclick="resetCounters()">Reset Reps</button>
+                <button class="btn btn-accent" onclick="exportCSV()">Export CSV</button>
+            </div>
+            <div class="foot-buttons" id="foot-strength" style="display: none;">
+                <button class="btn" onclick="clearStrengthResults()">Clear Results</button>
+                <button class="btn btn-accent" onclick="exportStrengthCSV()">Export CSV</button>
+            </div>
         </footer>
 
     </aside>
 </div>
 
 <script src="js/marker-tracker.js"></script>
+<script src="js/grip-strength.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -28,7 +28,20 @@ const els = {
     modeReps: document.getElementById('mode-reps'),
     modeStrength: document.getElementById('mode-strength'),
     tabReps: document.getElementById('tab-reps'),
-    tabStrength: document.getElementById('tab-strength')
+    tabStrength: document.getElementById('tab-strength'),
+    footReps: document.getElementById('foot-reps'),
+    footStrength: document.getElementById('foot-strength'),
+    strengthRange: document.getElementById('strength-range'),
+    strengthCalBtn: document.getElementById('strength-cal-btn'),
+    strengthLb: document.getElementById('strength-lb'),
+    strengthHand: document.getElementById('strength-hand'),
+    strengthStartBtn: document.getElementById('strength-start-btn'),
+    strengthStatus: document.getElementById('strength-status'),
+    strengthBar: document.getElementById('strength-bar'),
+    strengthClosure: document.getElementById('strength-closure'),
+    strengthEstRight: document.getElementById('strength-est-right'),
+    strengthEstLeft: document.getElementById('strength-est-left'),
+    strengthTable: document.getElementById('strength-table')
 };
 
 /**
@@ -151,17 +164,25 @@ function onResults(results) {
 
         // Run Logic
         const metrics = computeMetrics(landmarks, worldLandmarks);
-        countFingerReps(metrics.finger);
-
-        // Gripper reps only count while all three tape strips are tracked on the
-        // gripper in the hand. Without calibration the tracker returns null, so
-        // nothing counts until the tape has been calibrated.
         const gripper = markerTracker.track(landmarks, canvasElement.width, canvasElement.height);
-        if (gripper) {
-            countGripperReps(gripperSource === 'angle' ? gripper.angle : metrics.gripper);
-        } else {
-            pauseGripperCounting();
+
+        // Rep counting only runs in Rep Counting mode, so a strength attempt
+        // against a heavy gripper can't add reps to the log.
+        if (appMode === 'reps') {
+            countFingerReps(metrics.finger);
+
+            // Gripper reps only count while all three tape strips are tracked on the
+            // gripper in the hand. Without calibration the tracker returns null, so
+            // nothing counts until the tape has been calibrated.
+            if (gripper) {
+                countGripperReps(gripperSource === 'angle' ? gripper.angle : metrics.gripper);
+            } else {
+                pauseGripperCounting();
+            }
         }
+
+        // Grip Strength mode: the V angle drives the closure test.
+        stepStrength(gripper ? gripper.angle : null);
 
         // Draw Visuals (always in image space so it lines up with the video)
         if (showDebug) drawGripperOverlay(gripperHandles(landmarks), metrics.gripper);
@@ -172,7 +193,8 @@ function onResults(results) {
     } else {
         analytics.confidence = 0;
         els.conf.innerText = "0.00";
-        pauseGripperCounting();
+        if (appMode === 'reps') pauseGripperCounting();
+        stepStrength(null);
         updateTapeStatus(null, 0);
     }
     canvasCtx.restore();
@@ -526,8 +548,124 @@ function setAppMode(mode) {
     appMode = mode;
     els.modeReps.style.display = mode === 'reps' ? "" : "none";
     els.modeStrength.style.display = mode === 'strength' ? "" : "none";
+    els.footReps.style.display = mode === 'reps' ? "" : "none";
+    els.footStrength.style.display = mode === 'strength' ? "" : "none";
     els.tabReps.className = mode === 'reps' ? "tab active" : "tab";
     els.tabStrength.className = mode === 'strength' ? "tab active" : "tab";
+    // A half-finished rep from before the switch shouldn't complete afterwards,
+    // and leaving Grip Strength mode abandons any attempt in progress.
+    pauseGripperCounting();
+    if (mode === 'strength') {
+        strengthRenderedCount = -1;   // force the results table to redraw
+    } else if (typeof gripStrength !== 'undefined') {
+        gripStrength.cancel();
+    }
+}
+
+/**
+ * ==========================================
+ * GRIP STRENGTH (UI side; the logic is in grip-strength.js)
+ * ==========================================
+ */
+let strengthNotice = { text: "", until: 0 };   // short-lived message, e.g. a validation error
+let strengthRenderedCount = -1;                // attempts shown in the table, to redraw only on change
+
+function noticeStrength(text) {
+    strengthNotice = { text, until: Date.now() + 3500 };
+}
+
+/** Called once per frame with the V angle (degrees), or null if the gripper isn't tracked. */
+function stepStrength(angle) {
+    if (typeof gripStrength === 'undefined') return;
+    const snap = gripStrength.update(angle, Date.now());
+    if (appMode === 'strength') renderStrength(snap, angle);
+}
+
+function renderStrength(snap, angle) {
+    const busy = snap.phase !== 'idle';
+    els.strengthCalBtn.disabled = busy;
+    els.strengthStartBtn.disabled = busy;
+
+    els.strengthRange.innerText = snap.range
+        ? `${snap.range.open.toFixed(0)}° open · ${snap.range.closed.toFixed(0)}° closed`
+        : "NOT SET";
+
+    // Headline text
+    const secs = Math.ceil(snap.secondsLeft);
+    let text, colour = "var(--text)";
+    if (snap.phase === 'cal-open')        { text = `Hold OPEN… ${secs}`; }
+    else if (snap.phase === 'cal-closed') { text = `SQUEEZE fully… ${secs}`; colour = "var(--secondary)"; }
+    else if (snap.phase === 'ready')      { text = `Get ready… ${secs}`; }
+    else if (snap.phase === 'squeeze')    { text = `SQUEEZE!  ${snap.secondsLeft.toFixed(1)}s`; colour = "var(--secondary)"; }
+    else if (Date.now() < strengthNotice.until) { text = strengthNotice.text; colour = "var(--danger)"; }
+    else {
+        text = snap.message || "Ready";
+        if (text.startsWith("Closed")) colour = "var(--primary)";
+        else if (text.startsWith("Did not")) colour = "var(--danger)";
+    }
+    els.strengthStatus.innerText = text;
+    els.strengthStatus.style.color = colour;
+
+    // Live closure meter: 0% = open, 100% = fully shut
+    if (snap.closure === null) {
+        els.strengthBar.style.width = "0%";
+        els.strengthClosure.innerText = angle === null ? "no gripper" : "—";
+    } else {
+        const pct = Math.round(snap.closure * 100);
+        els.strengthBar.style.width = pct + "%";
+        els.strengthClosure.innerText = pct + "%" +
+            (snap.phase === 'squeeze' ? `  ·  held ${snap.holdS.toFixed(1)}s` : "");
+    }
+
+    // Results table and estimates: only redraw when an attempt was added or cleared
+    const attempts = gripStrength.attempts();
+    if (attempts.length !== strengthRenderedCount) {
+        strengthRenderedCount = attempts.length;
+        const est = gripStrength.estimates();
+        els.strengthEstRight.innerText = est.Right === null ? "—" : est.Right + " lb";
+        els.strengthEstLeft.innerText = est.Left === null ? "—" : est.Left + " lb";
+        els.strengthTable.innerHTML = attempts.map((a, i) =>
+            `<tr><td>${i + 1}</td><td>${a.hand}</td><td>${a.lb} lb</td><td>${a.peakPct}%</td>` +
+            `<td>${a.holdS.toFixed(1)}s</td>` +
+            `<td class="${a.closed ? "result-closed" : "result-failed"}">${a.closed ? "Closed" : "Missed"}</td></tr>`
+        ).reverse().join("");
+    }
+}
+
+function startStrengthCalibration() {
+    if (!markerTracker.isCalibrated()) { noticeStrength("Calibrate the tape first."); return; }
+    gripStrength.startCalibration(Date.now());
+}
+
+function startStrengthAttempt() {
+    if (!markerTracker.isCalibrated()) { noticeStrength("Calibrate the tape first."); return; }
+    const error = gripStrength.startAttempt(Date.now(), parseFloat(els.strengthLb.value), els.strengthHand.value);
+    if (error) noticeStrength(error);
+}
+
+function clearStrengthResults() {
+    gripStrength.clearAttempts();
+    strengthRenderedCount = -1;
+}
+
+function exportStrengthCSV() {
+    const attempts = gripStrength.attempts();
+    if (attempts.length === 0) {
+        alert("No strength attempts yet to export.");
+        return;
+    }
+    const k = gripStrength.constants;
+    let csv = "data:text/csv;charset=utf-8,";
+    csv += "Timestamp,Hand,Gripper Setting (lb),Peak Closure (%),Hold Time (s),Required Hold (s),Close Threshold (% of range),Result,Open Angle (deg),Closed Angle (deg)\r\n";
+    attempts.forEach(a => {
+        csv += `${a.time},${a.hand},${a.lb},${a.peakPct},${a.holdS.toFixed(2)},${k.REQUIRED_HOLD_S},${k.CLOSE_FRACTION * 100},${a.closed ? "Closed" : "Missed"},${a.openAngle.toFixed(1)},${a.closedAngle.toFixed(1)}\r\n`;
+    });
+    const link = document.createElement("a");
+    link.setAttribute("href", encodeURI(csv));
+    link.setAttribute("download", `grip_strength_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
 }
 
 /**
