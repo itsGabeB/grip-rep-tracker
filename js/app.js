@@ -61,10 +61,10 @@ let measurementMode = 'world';
 /**
  * Gripper source: which number drives the gripper rep counter.
  *
- * "landmarks" (default): wrist -> finger-joint distance from the hand skeleton,
+ * "landmarks": wrist -> finger-joint distance from the hand skeleton,
  *   in whichever measurement mode is selected above.
  *
- * "angle": the opening angle of the inverted V, in degrees, measured between
+ * "angle" (default): the opening angle of the inverted V, in degrees, measured between
  *   the two handle tape strips as seen from the hinge strip. It comes from the
  *   tape on the real gripper, so closing a fist without the gripper can't move
  *   it. The angle doesn't depend on distance from the camera, but it does
@@ -72,8 +72,8 @@ let measurementMode = 'world';
  *   The default threshold is an estimate; set it between the open and
  *   squeezed values shown in the live readout.
  */
-const ANGLE_CONFIG = { min: 5, max: 90, step: 1, value: 30, buffer: 4 };
-let gripperSource = 'landmarks';
+const ANGLE_CONFIG = { min: 5, max: 90, step: 1, value: 10, buffer: 4 };
+let gripperSource = 'angle';
 
 /** Slider range/default/hysteresis for the active gripper source. */
 function gripperConfig() {
@@ -382,7 +382,8 @@ function drawGripperV(g) {
     canvasCtx.moveTo(back.x, back.y);
     canvasCtx.lineTo(apex.x, apex.y);
     canvasCtx.lineTo(front.x, front.y);
-    canvasCtx.strokeStyle = analytics.gripper.isSqueezed ? "rgba(255, 70, 70, 0.95)" : "rgba(0, 184, 255, 0.9)";
+    const vColour = analytics.gripper.isSqueezed ? "rgba(255, 70, 70, 0.95)" : "rgba(0, 184, 255, 0.9)";
+    canvasCtx.strokeStyle = vColour;
     canvasCtx.lineWidth = 6;
     canvasCtx.stroke();
 
@@ -390,10 +391,12 @@ function drawGripperV(g) {
     drawPoint(g.front, "cyan", 7);
     drawPoint(g.apex, "white", 6);
 
+    drawAngleReadout(apex, back, front, g.angle, vColour);
+
     if (showDebug) {
         canvasCtx.fillStyle = "white";
-        canvasCtx.font = "16px Arial";
-        canvasCtx.fillText(`Gap: ${g.gap.toFixed(2)}  Angle: ${g.angle.toFixed(0)}°`, apex.x + 12, apex.y - 12);
+        canvasCtx.font = "14px Arial";
+        canvasCtx.fillText(`Gap: ${g.gap.toFixed(2)}`, apex.x + 12, apex.y + 24);
         // Outline every tape blob found near the hand
         markerTracker.debugBlobs().forEach(b => {
             canvasCtx.beginPath();
@@ -403,6 +406,44 @@ function drawGripperV(g) {
             canvasCtx.stroke();
         });
     }
+}
+
+/**
+ * Live angle on the V: an arc between the two arms at the hinge, and the
+ * angle in degrees just outside the V (on the side away from the handles).
+ * All points are in canvas pixels.
+ */
+function drawAngleReadout(apex, back, front, angle, colour) {
+    const a1 = Math.atan2(back.y - apex.y, back.x - apex.x);
+    const a2 = Math.atan2(front.y - apex.y, front.x - apex.x);
+    // Signed sweep from arm 1 to arm 2, taking the short way round.
+    let sweep = a2 - a1;
+    if (sweep > Math.PI) sweep -= 2 * Math.PI;
+    if (sweep < -Math.PI) sweep += 2 * Math.PI;
+
+    const radius = 28;
+    canvasCtx.beginPath();
+    canvasCtx.arc(apex.x, apex.y, radius, a1, a1 + sweep, sweep < 0);
+    canvasCtx.strokeStyle = colour;
+    canvasCtx.lineWidth = 3;
+    canvasCtx.stroke();
+
+    // Label sits opposite the opening of the V, so it never covers the arms.
+    const outward = a1 + sweep / 2 + Math.PI;
+    const text = `${angle.toFixed(0)}°`;
+    canvasCtx.font = "bold 22px Arial";
+    const tw = canvasCtx.measureText(text).width;
+    const cx = apex.x + Math.cos(outward) * (radius + 22);
+    const cy = apex.y + Math.sin(outward) * (radius + 22);
+
+    canvasCtx.fillStyle = "rgba(0, 0, 0, 0.65)";
+    canvasCtx.fillRect(cx - tw / 2 - 8, cy - 15, tw + 16, 30);
+    canvasCtx.fillStyle = colour;
+    canvasCtx.textAlign = "center";
+    canvasCtx.textBaseline = "middle";
+    canvasCtx.fillText(text, cx, cy);
+    canvasCtx.textAlign = "start";
+    canvasCtx.textBaseline = "alphabetic";
 }
 
 function drawPoint(pt, color, size) {
@@ -542,6 +583,7 @@ function setGripperSource(source) {
 
 els.fingerThresh.addEventListener('input', updateSliderLabels);
 els.gripperThresh.addEventListener('input', updateSliderLabels);
+els.gripperSourceSelect.value = gripperSource;
 setMeasurementMode(measurementMode);
 
 /**

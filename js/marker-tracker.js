@@ -20,6 +20,10 @@ const markerTracker = (() => {
     const HUE_TOLERANCE = 14;        // degrees either side of the sampled hue
     const MIN_BLOB_AREA = 10;        // working-image pixels; smaller blobs are noise
     const REQUIRED_MARKERS = 3;      // tape strips that must all be visible: hinge + two handles
+    // Weights for picking which strip is the hinge (see hingeCost in track()).
+    const SHAPE_WEIGHT = 1.0;        // hinge is equally far from both handle strips
+    const MEMORY_WEIGHT = 1.0;       // hinge stays near where it was last frame
+    const HAND_WEIGHT = 0.2;         // hinge sits near the thumb-index web (tie-breaker only)
     const NEAR_HAND = 2.2;           // blobs must be within this many palm lengths of the palm
     const HOLD_FRAMES = 6;           // keep showing the V this long after the tape is lost
     const SMOOTHING = 0.5;           // 0 = frozen, 1 = no smoothing
@@ -184,21 +188,44 @@ const markerTracker = (() => {
             x: (landmarks[2].x + landmarks[5].x) / 2,
             y: (landmarks[2].y + landmarks[5].y) / 2
         };
-        const distToWeb = p => Math.hypot((p.x - web.x) * w, (p.y - web.y) * h);
+        const between = (p, q) => Math.hypot((p.x - q.x) * w, (p.y - q.y) * h);
+
+        // How far a strip is from where the hinge was last frame, in palm lengths.
+        // The hinge barely moves between frames, so this keeps the choice stable.
+        const fromLastHinge = p => last ? between(p, last.apex) / palmLength : 0;
 
         let hinge = null, handleA = null, handleB = null;
         if (nearHand.length >= REQUIRED_MARKERS) {
-            // The strip closest to the thumb-index web is the hinge; the other
-            // two are the handles.
+            // Try each strip as the hinge and keep the one with the lowest cost.
             const three = nearHand.slice(0, REQUIRED_MARKERS);
-            three.sort((p, q) => distToWeb(p) - distToWeb(q));
-            [hinge, handleA, handleB] = three;
+            let best = Infinity;
+            for (let i = 0; i < 3; i++) {
+                const [a, b] = three.filter((_, j) => j !== i);
+                const cost = hingeCost(three[i], a, b);
+                if (cost < best) { best = cost; hinge = three[i]; handleA = a; handleB = b; }
+            }
         } else if (nearHand.length === REQUIRED_MARKERS - 1 && last && last.gap < MERGED_GAP) {
             // Squeezed fully shut: the two handle strips touch and become one
-            // blob, so we see hinge + one merged blob.
-            const two = nearHand.slice().sort((p, q) => distToWeb(p) - distToWeb(q));
+            // blob, so we see hinge + one merged blob. The hinge is the blob
+            // nearer to where the hinge was.
+            const two = nearHand.slice().sort((p, q) => fromLastHinge(p) - fromLastHinge(q));
             hinge = two[0];
             handleA = handleB = two[1];
+        }
+
+        /**
+         * Cost of calling `cand` the hinge, with `a` and `b` as the handles.
+         *  - Shape: both handles are the same length, so the hinge strip is
+         *    the same distance from both handle strips (an isosceles V).
+         *  - Memory: the hinge should be near where it was last frame.
+         *  - Hand: a grip trainer's hinge sits by the thumb-index web; this is
+         *    only a weak tie-breaker.
+         */
+        function hingeCost(cand, a, b) {
+            const da = between(cand, a), db = between(cand, b);
+            const shape = Math.abs(da - db) / Math.max((da + db) / 2, 1);
+            const hand = between(cand, web) / palmLength;
+            return SHAPE_WEIGHT * shape + MEMORY_WEIGHT * fromLastHinge(cand) + HAND_WEIGHT * hand;
         }
 
         if (!hinge) {
