@@ -341,6 +341,7 @@ input[type=number] {
     gap: 2px;
     font-size: 0.8rem;
 }
+.estimate-basis { font-size: 0.72rem; color: var(--muted); min-height: 1em; }
 .estimate-value { font-size: 1.9rem; font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; }
 
 table.results { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.78rem; }

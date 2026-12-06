@@ -115,3 +115,51 @@ test("a calibration with too small a range is rejected", () => {
     run(gs, t, 4100, () => 18);
     assert.equal(gs.getRange(), null);
 });
+
+test("a partial closure on a heavy setting is turned into a strength estimate", () => {
+    const gs = load();
+    let t = calibrate(gs);                          // open 40, closed 10
+    // angle 23.8 deg is 54% of the way from 40 to 10
+    attempt(gs, t, 120, "Right", () => 23.8);
+    const [a] = gs.attempts();
+    assert.equal(a.closed, false);
+    assert.equal(a.peakPct, 54);
+    assert.equal(a.estLb, 65);                      // 120 lb * 0.54
+    const s = gs.strength().Right;
+    assert.equal(s.lb, 65);
+    assert.equal(s.partial, true);
+    assert.match(s.basis, /54% closed at 120 lb/);
+});
+
+test("a heavier closed setting beats a partial estimate, a lighter one does not", () => {
+    // closed 80 lb, then 54% at 120 lb (about 65 lb) -> 80 lb wins
+    let gs = load();
+    let t = calibrate(gs);
+    t = attempt(gs, t, 80, "Right", () => 10);
+    attempt(gs, t, 120, "Right", () => 23.8);
+    assert.equal(gs.strength().Right.lb, 80);
+    assert.equal(gs.strength().Right.partial, false);
+
+    // closed 40 lb, then 54% at 120 lb (about 65 lb) -> the partial estimate wins
+    gs = load();
+    t = calibrate(gs);
+    t = attempt(gs, t, 40, "Right", () => 10);
+    attempt(gs, t, 120, "Right", () => 23.8);
+    assert.equal(gs.strength().Right.lb, 65);
+    assert.equal(gs.strength().Right.partial, true);
+});
+
+test("strength is tracked separately for each hand", () => {
+    const gs = load();
+    let t = calibrate(gs);
+    t = attempt(gs, t, 60, "Right", () => 10);
+    attempt(gs, t, 100, "Left", () => 25);          // 50% -> 50 lb
+    const s = gs.strength();
+    assert.equal(s.Right.lb, 60);
+    assert.equal(s.Left.lb, 50);
+});
+
+test("no attempts means no strength estimate", () => {
+    const gs = load();
+    assert.deepEqual(JSON.parse(JSON.stringify(gs.strength())), { Left: null, Right: null });
+});

@@ -41,6 +41,8 @@ const els = {
     strengthClosure: document.getElementById('strength-closure'),
     strengthEstRight: document.getElementById('strength-est-right'),
     strengthEstLeft: document.getElementById('strength-est-left'),
+    strengthBasisRight: document.getElementById('strength-basis-right'),
+    strengthBasisLeft: document.getElementById('strength-basis-left'),
     strengthTable: document.getElementById('strength-table')
 };
 
@@ -621,14 +623,25 @@ function renderStrength(snap, angle) {
     const attempts = gripStrength.attempts();
     if (attempts.length !== strengthRenderedCount) {
         strengthRenderedCount = attempts.length;
-        const est = gripStrength.estimates();
-        els.strengthEstRight.innerText = est.Right === null ? "—" : est.Right + " lb";
-        els.strengthEstLeft.innerText = est.Left === null ? "—" : est.Left + " lb";
+        const strength = gripStrength.strength();
+        showStrength(els.strengthEstRight, els.strengthBasisRight, strength.Right);
+        showStrength(els.strengthEstLeft, els.strengthBasisLeft, strength.Left);
         els.strengthTable.innerHTML = attempts.map((a, i) =>
             `<tr><td>${i + 1}</td><td>${a.hand}</td><td>${a.lb} lb</td><td>${a.peakPct}%</td>` +
-            `<td>${a.holdS.toFixed(1)}s</td>` +
+            `<td>${a.closed ? a.estLb + "+" : "~" + a.estLb}</td>` +
             `<td class="${a.closed ? "result-closed" : "result-failed"}">${a.closed ? "Closed" : "Missed"}</td></tr>`
         ).reverse().join("");
+    }
+}
+
+/** Fill one hand's estimate box. "80+ lb" = closed that setting; "~65 lb" = estimated from partial closure. */
+function showStrength(valueEl, basisEl, s) {
+    if (s === null) {
+        valueEl.innerText = "—";
+        basisEl.innerHTML = "&nbsp;";
+    } else {
+        valueEl.innerText = (s.partial ? "~" : "") + s.lb + (s.partial ? "" : "+") + " lb";
+        basisEl.innerText = s.basis;
     }
 }
 
@@ -656,9 +669,9 @@ function exportStrengthCSV() {
     }
     const k = gripStrength.constants;
     let csv = "data:text/csv;charset=utf-8,";
-    csv += "Timestamp,Hand,Gripper Setting (lb),Peak Closure (%),Hold Time (s),Required Hold (s),Close Threshold (% of range),Result,Open Angle (deg),Closed Angle (deg)\r\n";
+    csv += "Timestamp,Hand,Gripper Setting (lb),Peak Closure (%),Hold Time (s),Required Hold (s),Close Threshold (% of range),Result,Estimated Strength (lb),Estimate Type,Open Angle (deg),Closed Angle (deg)\r\n";
     attempts.forEach(a => {
-        csv += `${a.time},${a.hand},${a.lb},${a.peakPct},${a.holdS.toFixed(2)},${k.REQUIRED_HOLD_S},${k.CLOSE_FRACTION * 100},${a.closed ? "Closed" : "Missed"},${a.openAngle.toFixed(1)},${a.closedAngle.toFixed(1)}\r\n`;
+        csv += `${a.time},${a.hand},${a.lb},${a.peakPct},${a.holdS.toFixed(2)},${k.REQUIRED_HOLD_S},${k.CLOSE_FRACTION * 100},${a.closed ? "Closed" : "Missed"},${a.estLb},${a.closed ? "at least (closed)" : "partial closure (spring model)"},${a.openAngle.toFixed(1)},${a.closedAngle.toFixed(1)}\r\n`;
     });
     const link = document.createElement("a");
     link.setAttribute("href", encodeURI(csv));

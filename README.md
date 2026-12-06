@@ -70,8 +70,12 @@ A camera cannot measure force, so this mode measures what it can see: whether th
 1. Calibrate the tape as usual (it is shared with Rep Counting).
 2. **Calibrate Range** with the gripper on its lightest setting: hold it open for 3 s, then squeeze it fully shut for 4 s. This records the V angle for "open" and "closed" and is saved in the browser.
 3. Set the gripper to a known resistance, enter that **setting in lb** and the **hand**, then press **Start Attempt**. After a 3 s countdown you have 6 s to squeeze. The meter shows live closure (0% = open, 100% = fully shut).
-4. An attempt counts as **Closed** if the V reached 90% of the way from open to closed and stayed there for 1 s. Losing sight of the tape breaks the hold. Otherwise it is logged as **Missed** with the peak closure reached.
-5. Step the setting up gradually. The **Results** card shows the heaviest closed setting for each hand and a table of every attempt. **Export CSV** saves the attempts (setting, hand, peak closure, hold time, result, calibrated angles).
+4. An attempt counts as **Closed** if the V reached 90% of the way from open to closed and stayed there for 1 s. Losing sight of the tape breaks the hold. Otherwise it is logged as **Missed** with the peak closure reached, and the app turns that closure into a strength estimate (see below).
+5. Step the setting up gradually. The **Results** card shows an estimated strength for each hand and a table of every attempt. **Export CSV** saves the attempts (setting, hand, peak closure, hold time, result, estimated strength, calibrated angles).
+
+**How the estimate works.** If you fully close a setting, your strength is *at least* that setting, shown as `80+ lb`. If you stall part-way on a heavier setting, the spring is still pushing back with a known fraction of its rating at the closure you reached, so the app estimates `rating × closure`. Stalling at 54% closed on a 120 lb setting gives about `~65 lb`. Your reported strength is the best of all your attempts, so a closed 80 lb attempt beats a 65 lb partial estimate, while a closed 40 lb attempt is beaten by it.
+
+The partial estimate assumes the spring's force rises in proportion to how far it is closed, with no force when open. Real springs have some preload, so the true force at partial closure is a bit higher and this estimate errs low (conservative). The assumption is the `PRELOAD_FRACTION` constant at the top of [js/grip-strength.js](js/grip-strength.js). It is a model, not a measurement, so treat `~` values as rough.
 
 Limits: the result is only as accurate as the gripper's own rating (adjustable grippers are often 10–20% off) and has the resolution of its settings. The V angle is measured in 2D, so keep the camera in the same position between calibration and attempts. Rep counting is paused in this mode so heavy attempts don't add to the rep log. Warm up first, and don't jump straight to your heaviest setting.
 
