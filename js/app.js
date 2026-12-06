@@ -87,8 +87,8 @@ let showDebug = false;
 
 // Analytics State
 const analytics = {
-    finger: { count: 0, isClosed: false },
-    gripper: { count: 0, isSqueezed: false },
+    finger: { count: 0, isClosed: false, minValue: null },
+    gripper: { count: 0, isSqueezed: false, minValue: null },
     confidence: 0
 };
 
@@ -236,8 +236,17 @@ function gripperSpan(landmarks, dist) {
  * ==========================================
  */
 
-function logRep(type, count, threshold) {
+function logRep(type, count, threshold, measurementValue, minimumValue) {
     const timestamp = isVideoFile ? `Video Time: ${videoElement.currentTime.toFixed(2)}s` : new Date().toISOString();
+    const source = type === "Gripper" ? gripperSource : "landmarks";
+    let unit;
+    if (type === "Gripper" && gripperSource === "angle") {
+        unit = "degrees";
+    } else if (measurementMode === "world") {
+        unit = "palm_ratio";
+    } else {
+        unit = "normalized_image";
+    }
 
     repLogs.push({
         timestamp: timestamp,
@@ -245,7 +254,11 @@ function logRep(type, count, threshold) {
         count: count,
         confidence: analytics.confidence.toFixed(4),
         threshold: threshold,
-        mode: measurementMode
+        measurement: measurementValue.toFixed(4),
+        minimumMeasurement: minimumValue.toFixed(4),
+        source: source,
+        unit: unit,
+        mode: measurementMode,
     });
 
     console.log(`Logged ${type} Rep #${count}`);
@@ -260,19 +273,25 @@ function countFingerReps(value) {
     if (value < threshold) {
         if (!analytics.finger.isClosed) {
             analytics.finger.isClosed = true;
+            analytics.finger.minValue = value;
             els.handState.innerText = "CLOSED";
             els.handState.style.color = "var(--danger)";
+        } else {
+            analytics.finger.minValue = Math.min(analytics.finger.minValue, value);
         }
-    } else if (value > (threshold + buffer)) {
-        if (analytics.finger.isClosed) {
+    } else if (analytics.finger.isClosed) {
+        analytics.finger.minValue = Math.min(analytics.finger.minValue, value);
+        if (value > (threshold + buffer)) {
+            const minimumValue = analytics.finger.minValue;
             analytics.finger.isClosed = false;
+            analytics.finger.minValue = null;
             analytics.finger.count++;
             els.fingerReps.innerText = analytics.finger.count;
             els.handState.innerText = "OPEN";
             els.handState.style.color = "white";
 
             // LOG DATA
-            logRep("Finger", analytics.finger.count, threshold);
+            logRep("Finger", analytics.finger.count, threshold, value, minimumValue);
         }
     }
 }
@@ -286,19 +305,25 @@ function countGripperReps(value) {
     if (value < threshold) {
         if (!analytics.gripper.isSqueezed) {
             analytics.gripper.isSqueezed = true;
+            analytics.gripper.minValue = value;
             els.gripperState.innerText = "SQUEEZED";
             els.gripperState.style.color = "var(--secondary)";
+        } else {
+            analytics.gripper.minValue = Math.min(analytics.gripper.minValue, value);
         }
-    } else if (value > (threshold + buffer)) {
-        if (analytics.gripper.isSqueezed) {
+    } else if (analytics.gripper.isSqueezed) {
+        analytics.gripper.minValue = Math.min(analytics.gripper.minValue, value);
+        if (value > (threshold + buffer)) {
+            const minimumValue = analytics.gripper.minValue;
             analytics.gripper.isSqueezed = false;
+            analytics.gripper.minValue = null;
             analytics.gripper.count++;
             els.gripperReps.innerText = analytics.gripper.count;
             els.gripperState.innerText = "RELEASED";
             els.gripperState.style.color = "#888";
 
             // LOG DATA
-            logRep("Gripper", analytics.gripper.count, threshold);
+            logRep("Gripper", analytics.gripper.count, threshold, value, minimumValue);
         }
     }
 }
@@ -316,11 +341,11 @@ function exportCSV() {
 
     // CSV Header
     let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "Timestamp,Rep Type,Rep Count,Confidence,Threshold Used,Measurement Mode\r\n";
+    csvContent += "Timestamp,Rep Type,Rep Count,Confidence,Threshold Used,Measurement Value,Minimum Phase Value,Measurement Source,Measurement Unit,Measurement Mode\r\n";
 
     // CSV Rows
     repLogs.forEach(function(row) {
-        let rowStr = `${row.timestamp},${row.type},${row.count},${row.confidence},${row.threshold},${row.mode}`;
+        let rowStr = `${row.timestamp},${row.type},${row.count},${row.confidence},${row.threshold},${row.measurement},${row.minimumMeasurement},${row.source},${row.unit},${row.mode}`;
         csvContent += rowStr + "\r\n";
     });
 
@@ -471,8 +496,10 @@ function distance3D(p1, p2) {
 function resetCounters() {
     analytics.finger.count = 0;
     analytics.finger.isClosed = false;
+    analytics.finger.minValue = null;
     analytics.gripper.count = 0;
     analytics.gripper.isSqueezed = false;
+    analytics.gripper.minValue = null;
 
     repLogs = []; // Clear logs
 
@@ -489,6 +516,7 @@ function toggleDebug() { showDebug = !showDebug; }
  */
 function pauseGripperCounting() {
     analytics.gripper.isSqueezed = false;
+    analytics.gripper.minValue = null;
     els.gripperState.innerText = markerTracker.isCalibrated() ? "NO GRIPPER" : "CALIBRATE TAPE";
     els.gripperState.style.color = "#888";
 }
